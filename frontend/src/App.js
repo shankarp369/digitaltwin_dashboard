@@ -102,13 +102,13 @@ function App() {
     };
   }, [fetchMockData]);
 
-  // Status indicator component
-  const StatusIndicator = ({ status }) => {
-    const statusConfig = {
+  // Memoized Status indicator component to prevent unnecessary re-renders
+  const StatusIndicator = React.memo(({ status }) => {
+    const statusConfig = useMemo(() => ({
       normal: { icon: CheckCircle, color: 'text-green-500', bg: 'bg-green-100', text: 'Normal' },
       warning: { icon: AlertTriangle, color: 'text-yellow-500', bg: 'bg-yellow-100', text: 'Warning' },
       fault: { icon: XCircle, color: 'text-red-500', bg: 'bg-red-100', text: 'Fault' }
-    };
+    }), []);
     
     const config = statusConfig[status] || statusConfig.normal;
     const Icon = config.icon;
@@ -119,7 +119,7 @@ function App() {
         <span className={`text-sm font-medium ${config.color}`}>{config.text}</span>
       </div>
     );
-  };
+  });
 
   // Metric card component
   const MetricCard = ({ icon: Icon, title, value, unit, status, subtitle }) => {

@@ -30,10 +30,11 @@ function App() {
   const intervalRef = useRef(null);
   const mountedRef = useRef(true);
 
-  // Real-time data fetching
+  // Real-time data fetching with optimized updates
   const fetchMockData = useCallback(async () => {
+    if (!mountedRef.current) return;
+    
     try {
-      setIsLoading(true);
       const [cellsRes, packRes, anomalyRes, hardwareRes] = await Promise.all([
         axios.get(`${BACKEND_URL}/api/cells/mock`),
         axios.get(`${BACKEND_URL}/api/pack/mock`),
@@ -41,23 +42,14 @@ function App() {
         axios.get(`${BACKEND_URL}/api/hardware/mock`)
       ]);
       
-      setCellData(cellsRes.data);
-      setPackData(packRes.data);
-      setAnomalyData(anomalyRes.data);
-      setHardwareData(hardwareRes.data);
+      if (!mountedRef.current) return;
       
-      // Update system status based on pack data
-      if (packRes.data.fault_status === 'fault') {
-        setSystemStatus('fault');
-      } else if (packRes.data.fault_status === 'warning') {
-        setSystemStatus('warning');
-      } else {
-        setSystemStatus('normal');
-      }
+      // Batch state updates to prevent multiple re-renders
+      const newSystemStatus = packRes.data.fault_status === 'fault' ? 'fault' : 
+                              packRes.data.fault_status === 'warning' ? 'warning' : 'normal';
       
-      // Add to historical data for charts
       const timestamp = new Date().toLocaleTimeString();
-      setHistoricalData(prev => [...prev.slice(-19), {
+      const newHistoricalPoint = {
         time: timestamp,
         soc: packRes.data.pack_soc,
         voltage: packRes.data.pack_voltage,
@@ -65,21 +57,49 @@ function App() {
         power: packRes.data.power_output,
         efficiency: packRes.data.efficiency,
         temperature: packRes.data.avg_cell_temp
-      }]);
+      };
+      
+      // Update all states in a single batch
+      setCellData(cellsRes.data);
+      setPackData(packRes.data);
+      setAnomalyData(anomalyRes.data);
+      setHardwareData(hardwareRes.data);
+      setSystemStatus(newSystemStatus);
+      setHistoricalData(prev => [...prev.slice(-19), newHistoricalPoint]);
+      setLastUpdate(Date.now());
+      setIsLoading(false);
       
     } catch (error) {
-      console.error('Error fetching data:', error);
-      setSystemStatus('fault');
-    } finally {
-      setIsLoading(false);
+      if (mountedRef.current) {
+        console.error('Error fetching data:', error);
+        setSystemStatus('fault');
+        setIsLoading(false);
+      }
     }
   }, []);
 
-  // Auto-update every 1 second
+  // Auto-update with cleanup
   useEffect(() => {
+    mountedRef.current = true;
+    
+    // Initial fetch
     fetchMockData();
-    const interval = setInterval(fetchMockData, 1000);
-    return () => clearInterval(interval);
+    
+    // Set up interval with ref tracking
+    intervalRef.current = setInterval(() => {
+      if (mountedRef.current) {
+        fetchMockData();
+      }
+    }, 2000); // Reduced frequency to 2 seconds for smoother UX
+    
+    // Cleanup function
+    return () => {
+      mountedRef.current = false;
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+    };
   }, [fetchMockData]);
 
   // Status indicator component

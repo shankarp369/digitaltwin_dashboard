@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import axios from 'axios';
 import { 
   Battery, Thermometer, Zap, Activity, AlertTriangle, 
@@ -21,9 +21,14 @@ function App() {
   const [anomalyData, setAnomalyData] = useState(null);
   const [hardwareData, setHardwareData] = useState(null);
   const [systemStatus, setSystemStatus] = useState('normal');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [historicalData, setHistoricalData] = useState([]);
   const [uploadStatus, setUploadStatus] = useState('');
+  const [lastUpdate, setLastUpdate] = useState(Date.now());
+  
+  // Refs to prevent unnecessary re-renders
+  const intervalRef = useRef(null);
+  const mountedRef = useRef(true);
 
   // Real-time data fetching
   const fetchMockData = useCallback(async () => {
